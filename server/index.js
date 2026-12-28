@@ -53,18 +53,31 @@ mongoose
         .catch((err) => console.error('Annual-salary backfill failed:', err.message));
     }
 
-    // Schedule refresh every 6 hours (with overlap protection)
-    cron.schedule('0 0,6,12,18 * * *', () => {
-      if (refreshRunning) {
-        console.log('Cron: skipping — previous refresh still running');
-        return;
-      }
-      console.log('Cron: starting scheduled job refresh');
-      refreshRunning = true;
-      refreshAllJobs()
-        .catch((err) => console.error('Scheduled refresh failed:', err))
-        .finally(() => { refreshRunning = false; });
-    });
+    // Schedule refresh every 6 hours (with overlap protection).
+    //
+    // Not on a Render pull-request preview. A preview copies its base service's
+    // env vars, MONGODB_URI included, so its refresh would be a second writer on
+    // the production database — and two refreshes destroy each other's work:
+    // each stamps what it writes with its own start time, then purges anything
+    // older in the sources it refreshed. The start times differ by about a
+    // millisecond, so whichever started later deletes the other's jobs.
+    // Render sets IS_PULL_REQUEST to the string 'true' on previews and 'false'
+    // everywhere else; it is unset off Render, where the cron should run.
+    if (process.env.IS_PULL_REQUEST === 'true') {
+      console.log('Cron: scheduled refresh disabled on pull-request preview');
+    } else {
+      cron.schedule('0 0,6,12,18 * * *', () => {
+        if (refreshRunning) {
+          console.log('Cron: skipping — previous refresh still running');
+          return;
+        }
+        console.log('Cron: starting scheduled job refresh');
+        refreshRunning = true;
+        refreshAllJobs()
+          .catch((err) => console.error('Scheduled refresh failed:', err))
+          .finally(() => { refreshRunning = false; });
+      });
+    }
 
     const server = app.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`);

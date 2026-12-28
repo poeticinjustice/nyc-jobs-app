@@ -36,6 +36,7 @@ Jobs are aggregated from 25 sources (see `shared/constants/index.js` → `JOB_SO
 **How data is refreshed:**
 
 - A cron job in `server/index.js` (`node-cron`, every 6 hours: `0 0,6,12,18 * * *`) runs `server/scripts/refreshJobs.js`, which executes 24 API/HTML scrapers from `server/scrapers/` in parallel batches, upserts jobs, and cleans up stale postings (with safety thresholds so an API outage never purges a source).
+- The cron is not scheduled on Render pull-request previews (`IS_PULL_REQUEST=true`). A preview copies the production service's `MONGODB_URI`, and two refreshes writing to one database delete each other's jobs — only one process may ever run the refresh against a given database.
 - **MTA** is scraped daily by a browser-based GitHub Action (`.github/workflows/scrape-browser.yml`) running `server/scripts/scrapeWithBrowser.js` with Puppeteer + stealth plugin, because the MTA careers site requires JS rendering and blocks plain HTTP clients.
 - On startup, if the database is empty, an initial seed is triggered automatically. You can also run a refresh manually with `npm run refresh-jobs`.
 
